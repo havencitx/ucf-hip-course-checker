@@ -10,7 +10,7 @@ const PAGE_SIZE = 15;
 function notify(message) { $('notice').textContent = message || ''; $('notice').hidden = !message; }
 function log(message) { $('log').textContent = `${new Date().toLocaleTimeString()} · ${message}\n` + $('log').textContent.slice(0, 2400); }
 function fileLabel() {
-  $('publicFileName').textContent = imported.length ? `${imported.length} public file(s) selected` : 'Select public class results';
+  $('publicFileName').textContent = imported.length ? `${imported.length} public file(s) selected` : 'Import public class results';
 }
 function publicForTerm() { return publicRows.filter(r => !activeTerm || String(r.term ?? '') === activeTerm); }
 function displayStatus(r) {
@@ -27,9 +27,9 @@ function updateStats() {
   $('noneCount').textContent = none;
   $('unknownCount').textContent = visible.length - observed - none;
   $('source').textContent = imported.length ? `${visible.length} sections · ${imported.length} file(s) · ${activeTerm || 'all terms'} · ${runs.filter(r => ['completed_visible_results','no_results'].includes(r.status)).length} completed course-run records` : 'No public results loaded.';
-  $('activityTitle').textContent = comparison.length ? `${comparison.length} master rows compared` : (publicRows.length ? 'Public results loaded' : 'Ready when you are');
+  $('activityTitle').textContent = comparison.length ? `${comparison.length} master rows compared` : (publicRows.length ? 'Public results loaded' : 'No comparison yet');
   $('activityText').textContent = comparison.length ? `Review difference: ${comparison.filter(r => r.outcome === 'Review difference').length} · Match: ${comparison.filter(r => r.outcome === 'Match').length} · Provisional: ${comparison.filter(r => r.outcome === 'Provisional match').length} · Unknown/not returned: ${comparison.filter(r => ['Unknown','Not returned','Not checked'].includes(r.outcome)).length}` : `${publicRows.length} public sections are loaded. Add the HIP Master Excel file, verify column mappings, then compare.`;
-  $('state').textContent = 'No server · No AI';
+  $('state').textContent = 'Local comparison';
 }
 function filtered() {
   const data = mode === 'public' ? publicForTerm() : comparison;
@@ -191,7 +191,7 @@ async function loadWorkbook(file) {
     sheetChanged();
     log(`Read ${file.name} (${workbook.sheets.length} sheets) locally`);
     render();
-  } catch (e) {workbook=null; $('mapping').hidden=true; $('fileName').textContent='Choose an Excel workbook'; notify('Workbook problem: '+e.message); log('ERROR '+e.message);}
+  } catch (e) {workbook=null; $('mapping').hidden=true; $('fileName').textContent='Select HIP Master workbook'; notify('Workbook problem: '+e.message); log('ERROR '+e.message);}
   finally {$('file').value='';}
 }
 function mapped(id) {return $(id).value === '' ? null : Number($(id).value);}
@@ -284,7 +284,7 @@ $('sample').onclick=()=>{
 $('sheet').onchange=sheetChanged;
 $('headerRow').onchange=populateMaps;
 for(const [id] of hints) $(id).onchange=resetCompare;
-$('clearWorkbook').onclick=()=>{workbook=null;comparison=[];$('mapping').hidden=true;$('fileName').textContent='Choose an Excel workbook';render();log('Cleared workbook');};
+$('clearWorkbook').onclick=()=>{workbook=null;comparison=[];$('mapping').hidden=true;$('fileName').textContent='Select HIP Master workbook';render();log('Cleared workbook');};
 $('preview').onclick=()=>{
   const hs=headers();
   $('previewTable').innerHTML='<table><thead><tr><th>Row</th>'+hs.map(h=>`<th>${escapeHTML(h)}</th>`).join('')+'</tr></thead><tbody>'+dataRows().slice(0,20).map(r=>`<tr><td>${r.number}</td>${hs.map((_,i)=>`<td>${escapeHTML(r.values[i]||'')}</td>`).join('')}</tr>`).join('')+'</tbody></table>';
