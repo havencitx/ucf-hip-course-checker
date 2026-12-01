@@ -1,0 +1,64 @@
+
+name: Monday UCF public catalog collection
+
+on:
+  schedule:
+    - cron: '17 6 * * 1'
+      timezone: 'America/New_York'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: hip-pages
+  cancel-in-progress: false
+
+jobs:
+  collect-and-deploy:
+    if: vars.UCF_PUBLIC_SCRAPE_APPROVED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: scraper/requirements.txt
+
+      - name: Install scraper requirements
+        run: |
+          python -m pip install -r scraper/requirements.txt
+          python -m playwright install --with-deps chromium
+
+      - name: Collect and validate public class snapshot
+        run: |
+          python scripts/build_public_snapshot.py --config scraper/public_targets.json --out site/public-data
+
+      - name: Save public-only results
+        run: |
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config user.name "github-actions[bot]"
+          git add site/public-data/latest.json site/public-data/status.json
+          if ! git diff --cached --quiet; then
+            git commit -m 'Update verified public UCF course snapshot'
+            git push origin HEAD:main
+          fi
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+      - name: Deploy current verified snapshot
+        id: deployment
+        uses: actions/deploy-pages@v4
