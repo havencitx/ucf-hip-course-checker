@@ -3,6 +3,7 @@
 const $ = id => document.getElementById(id);
 const {readXlsx} = HIPXlsx;
 const M = HIPMatcher;
+const Report = HIPSectionReport;
 const escapeHTML = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let workbook = null, publicRows = [], runs = [], comparison = [], activeTerm = '', mode = 'public', currentPage = 1;
 let imported = [], conflictCount = 0;
@@ -10,7 +11,7 @@ const PAGE_SIZE = 15;
 function notify(message) { $('notice').textContent = message || ''; $('notice').hidden = !message; }
 function log(message) { $('log').textContent = `${new Date().toLocaleTimeString()} · ${message}\n` + $('log').textContent.slice(0, 2400); }
 function fileLabel() {
-  $('publicFileName').textContent = imported.length ? `${imported.length} public file(s) selected` : 'Import public class results';
+  $('publicFileName').textContent = imported.length ? `${imported.length} class-data source(s) loaded` : 'Import public class results';
 }
 function publicForTerm() { return publicRows.filter(r => !activeTerm || String(r.term ?? '') === activeTerm); }
 function displayStatus(r) {
@@ -27,8 +28,8 @@ function updateStats() {
   $('noneCount').textContent = none;
   $('unknownCount').textContent = visible.length - observed - none;
   $('source').textContent = imported.length ? `${visible.length} sections · ${imported.length} file(s) · ${activeTerm || 'all terms'} · ${runs.filter(r => ['completed_visible_results','no_results'].includes(r.status)).length} completed course-run records` : 'No public results loaded.';
-  $('activityTitle').textContent = comparison.length ? `${comparison.length} master rows compared` : (publicRows.length ? 'Public results loaded' : 'No comparison yet');
-  $('activityText').textContent = comparison.length ? `Review difference: ${comparison.filter(r => r.outcome === 'Review difference').length} · Match: ${comparison.filter(r => r.outcome === 'Match').length} · Provisional: ${comparison.filter(r => r.outcome === 'Provisional match').length} · Unknown/not returned: ${comparison.filter(r => ['Unknown','Not returned','Not checked'].includes(r.outcome)).length}` : `${publicRows.length} public sections are loaded. Add the HIP Master Excel file, verify column mappings, then compare.`;
+  $('activityTitle').textContent = comparison.length ? `${comparison.length} master rows compared` : (publicRows.length ? 'Class data loaded' : 'No comparison yet');
+  $('activityText').textContent = comparison.length ? `Review difference: ${comparison.filter(r => r.outcome === 'Review difference').length} · Match: ${comparison.filter(r => r.outcome === 'Match').length} · Provisional: ${comparison.filter(r => r.outcome === 'Provisional match').length} · Unknown/not returned: ${comparison.filter(r => ['Unknown','Not returned','Not checked'].includes(r.outcome)).length}` : `${publicRows.length} class sections are loaded. Add the HIP Master Excel file, verify column mappings, then compare.`;
   $('state').textContent = 'Local comparison';
 }
 function filtered() {
@@ -41,7 +42,7 @@ function render() {
   $('publicTab').classList.toggle('selected', mode === 'public');
   $('comparisonTab').classList.toggle('selected', mode === 'comparison');
   $('comparisonNote').hidden = mode !== 'comparison';
-  $('resultsTitle').textContent = mode === 'public' ? 'Public search results' : 'Master workbook comparison';
+  $('resultsTitle').textContent = mode === 'public' ? 'Class section data' : 'Master workbook comparison';
   $('comparisonCount').textContent = comparison.length ? `(${comparison.length})` : '';
   const data = filtered();
   const totalPages = Math.max(1, Math.ceil(data.length / PAGE_SIZE));
@@ -56,7 +57,7 @@ function render() {
     }
     const type = r.outcome === 'Match' ? 'good' : r.outcome === 'Review difference' ? 'bad' : 'warn';
     return `<tr><td><b>${escapeHTML(r.course_code)}</b><small>Excel row ${escapeHTML(r.workbook_row)} · ${escapeHTML(r.designation_level)}</small><small>${escapeHTML(r.instructor)}</small></td><td>${escapeHTML(r.expected_text || 'Unspecified')}</td><td>${escapeHTML(r.public_hip || 'No matching public observation')}<small>${escapeHTML(r.matched_sections)} matched section(s) · ${escapeHTML(r.class_numbers)}</small></td><td><span class="tag ${type}">${escapeHTML(r.outcome)}</span><small>${escapeHTML(r.note)}</small><small>${escapeHTML(r.coverage)}</small></td></tr>`;
-  }).join('') : `<tr><td class="empty" colspan="4">${mode === 'public' ? 'Import public class data to begin.' : 'Load a master workbook and click Compare.'}</td></tr>`;
+  }).join('') : `<tr><td class="empty" colspan="4">${mode === 'public' ? 'Import public class data or a UCF HIP section report to begin.' : 'Load a master workbook and click Compare.'}</td></tr>`;
   $('rowCount').textContent = `${data.length} ${mode === 'public' ? 'sections' : 'master rows'}`;
   $('pageNumber').textContent = `Page ${currentPage} of ${totalPages}`;
   $('prev').disabled = currentPage === 1;
@@ -87,7 +88,7 @@ function mergePublic() {
     if (index.has(key)) {
       conflictCount++;
       const old = index.get(key);
-      if (String(row.fetched_utc || '') >= String(old.fetched_utc || '')) index.set(key, row);
+      if (row.source_type === 'ucf_hip_section_export' || (old.source_type !== 'ucf_hip_section_export' && String(row.fetched_utc || '') >= String(old.fetched_utc || ''))) index.set(key, row);
     } else index.set(key, row);
   }
   publicRows = [...index.values()];
@@ -194,13 +195,36 @@ async function loadWorkbook(file) {
   } catch (e) {workbook=null; $('mapping').hidden=true; $('fileName').textContent='Select HIP Master workbook'; notify('Workbook problem: '+e.message); log('ERROR '+e.message);}
   finally {$('file').value='';}
 }
+
+async function loadSectionReport(file) {
+  if (!file) return;
+  const status = $('sectionReportStatus');
+  try {
+    notify(''); status.textContent = 'Reading HIP section report locally…';
+    const parsed = Report.convertWorkbook(await readXlsx(file));
+    // The report is an actual-tag export, not evidence that unlisted sections were searched.
+    // Clear previous imported sections to prevent mixing different data-source scopes.
+    publicRows=[]; runs=[]; imported=[]; comparison=[]; activeTerm='';
+    const count=importRows(parsed.rows);
+    if (count !== parsed.rows.length) throw Error('Some class identifiers were not recognized; report was not loaded.');
+    imported.push(file.name);
+    mergePublic(); chooseTerm(); mode='public'; currentPage=1;
+    fileLabel(); render();
+    $('sectionReportName').textContent=file.name;
+    status.textContent=`${count} unique tagged sections loaded (${parsed.duplicates} repeated class/tag assignments combined). ${parsed.limitation}`;
+    $('courseProgress').textContent=parsed.limitation;
+    log(`Loaded ${file.name}: ${count} tagged sections from ${parsed.source_rows} assignment rows.`);
+  } catch(e) {status.textContent='Report problem: '+e.message; notify('Report problem: '+e.message);log('ERROR '+e.message);}
+  finally {$('sectionReportFile').value='';}
+}
+
 function mapped(id) {return $(id).value === '' ? null : Number($(id).value);}
 function currentMapping() {return {course:mapped('mapCourse'),number:mapped('mapNumber'),hip:mapped('mapHip'),level:mapped('mapLevel'),instructor:mapped('mapInstructor'),last:mapped('mapLast'),classNumber:mapped('mapClass')};}
 function compareNow() {
   try {
     notify('');
     if (!workbook) throw Error('Import a HIP master workbook first.');
-    if (!publicRows.length) throw Error('Import public UCF class results first.');
+    if (!publicRows.length) throw Error('Import UCF class data (a HIP section XLSX report or public JSON/CSV) first.');
     if (new Set(publicRows.map(r=>r.term).filter(Boolean)).size>1 && !activeTerm) throw Error('Choose one semester before comparing.');
     const mapping = currentMapping();
     if (mapping.course == null || mapping.hip == null || mapping.level == null) throw Error('Map the course prefix/code, expected HIP, and designation level columns first.');
@@ -209,13 +233,14 @@ function compareNow() {
     mode='comparison'; currentPage=1;render();
     const elapsed=Math.round(performance.now()-started);
     log(`Compared ${comparison.length} master rows with ${publicRows.length} imported sections in ${elapsed} ms`);
-    $('courseProgress').textContent = `Comparison completed in ${elapsed} ms (local matching only; not network collection).`;
+    const taggedOnly=publicRows.some(r=>r.source_type==='ucf_hip_section_export');
+    $('courseProgress').textContent = `Comparison completed in ${elapsed} ms. ${taggedOnly ? 'The tagged-section XLSX is not a full schedule; unlisted sections are unverified, and the master list may include other semesters.' : 'Local matching only; not network collection.'}`;
   } catch(e) {notify(e.message);}
 }
 function download() {
   const data=filtered(), format=$('format').value;
   let payload, mime;
-  if (format==='json') {payload=JSON.stringify({term:activeTerm,view:mode,records:data,generated_utc:new Date().toISOString(),coverage_note:'Public observed attributes, not institutional approval.'},null,2);mime='application/json';}
+  if (format==='json') {payload=JSON.stringify({term:activeTerm,view:mode,records:data,generated_utc:new Date().toISOString(),coverage_note:'Imported HIP tags/public observations; tagged-only exports do not cover all offered classes.'},null,2);mime='application/json';}
   else {
     const keys=mode==='comparison' ? ['workbook_row','course_code','instructor','designation_level','expected_text','expected_hip','public_hip','matched_sections','class_numbers','term','coverage','outcome','note','attribute_evidence','source_url'] : ['term','course_code','course_title','section','class_number','instructor','hip_designations','hip_observation','attribute_evidence','source_url','fetched_utc'];
     const csvValue=value=>{
@@ -267,9 +292,46 @@ async function loadScheduled() {
     log('Scheduled public snapshot: '+e.message);
   }
 }
+async function searchUcfLive() {
+  const button=$('runLive');
+  const status=$('liveStatus');
+  const url=String(window.HIP_LIVE_SEARCH_URL||'').trim();
+  const term=$('liveTerm').value.trim(), subject=$('liveSubject').value.trim().toUpperCase();
+  const course=$('liveCourse').value.trim().toUpperCase(), class_number=$('liveClass').value.trim();
+  const accessCode=$('liveKey').value;
+  if (!url || !/^https:\/\//.test(url)) {status.textContent='Site owner: configure the Cloudflare Worker URL in live-config.js first.'; return;}
+  if (!/^\d{4}$/.test(term) || !/^[A-Z]{2,4}$/.test(subject) || !/^\d{4}[A-Z]?$/.test(course) || (class_number && !/^\d{4,6}$/.test(class_number))) {
+    status.textContent='Enter a four-digit term, valid subject, full course number, and optional numeric class number.';return;
+  }
+  if (!accessCode) {status.textContent='Enter the search access code provided by the site administrator.';return;}
+  button.disabled=true;status.textContent='Searching UCF public classes now… This may take a minute.';notify('');
+  try {
+    const response=await fetch(url,{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json','X-HIP-Search-Key':accessCode},
+      body:JSON.stringify({term,subject,course,class_number})});
+    const payload=await response.json();
+    if(!response.ok)throw Error(payload.error||`Live search returned HTTP ${response.status}`);
+    if(payload.status!=='completed_targeted_public_search' || !Array.isArray(payload.rows))throw Error('The backend returned an unrecognized response.');
+    if(!payload.rows.length){status.textContent='UCF returned no public sections for that exact search.';return;}
+    const added=importRows(payload.rows);
+    runs.push({term, subject, course, class_number:class_number||null,
+      status:'completed_visible_results', record_count:payload.rows.length,
+      details_requested:true, coverage_note:'Targeted public search only'});
+    imported.push('UCF live search · '+new Date().toLocaleString());
+    mergePublic();chooseTerm();$('termFilter').value=term;activeTerm=term;
+    comparison=[];mode='public';currentPage=1;fileLabel();render();
+    status.textContent=`Live search complete: ${payload.rows.length} section(s) returned, ${added} valid records imported. This covers only ${subject} ${course}, not the full semester.`;
+    log(`Targeted public UCF search: ${subject} ${course} (${term}), ${payload.rows.length} sections`);
+    $('courseProgress').textContent='Targeted live result. This is not a full-catalog run; only compare courses with confirmed public search coverage.';
+  } catch(e) {status.textContent='Live search unavailable: '+e.message; log('Live UCF search: '+e.message);}
+  finally {button.disabled=false;}
+}
+$('runLive').onclick=searchUcfLive;
 $('loadScheduled').onclick=loadScheduled;
 
 $('publicFiles').onchange = e=>loadPublic([...e.target.files]);
+$('sectionReportFile').onchange = e=>loadSectionReport(e.target.files[0]);
+$('sectionReportDrop').ondragover=e=>e.preventDefault();
+$('sectionReportDrop').ondrop=e=>{e.preventDefault();loadSectionReport(e.dataTransfer.files[0]);};
 $('publicDrop').ondragover=e=>e.preventDefault();
 $('publicDrop').ondrop=e=>{e.preventDefault();loadPublic([...e.dataTransfer.files]);};
 $('file').onchange=e=>loadWorkbook(e.target.files[0]);

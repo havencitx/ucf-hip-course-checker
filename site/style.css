@@ -182,3 +182,17 @@ dialog .table-wrap {margin-top: 14px; max-height: 55vh}
   .table-foot span:last-child {max-width: 180px; text-align: right}
   footer {flex-direction: column; gap: 8px}
 }
+
+/* Live targeted-search form */
+.live-search-panel { margin:14px 0; padding:14px; background:#f8fafb; border:1px solid #dce2e7; border-radius:8px; }
+.live-search-panel > b {display:block;margin-bottom:5px;font-size:14px}
+.live-search-panel label {display:block;margin:9px 0 5px;font-size:12px;font-weight:600}
+.live-search-panel input {width:100%;max-width:100%;padding:10px;border:1px solid #cbd5db;border-radius:5px;background:white;color:inherit;font:inherit;box-sizing:border-box}
+.live-search-panel button {width:100%;margin-top:12px}
+.live-search-panel button:disabled {opacity:.65;cursor:progress}
+.live-search-panel #liveStatus {overflow-wrap:anywhere;margin:10px 0 0}
+
+.report-import {margin: 14px 0; padding: 12px; border: 1px solid #e1e6eb; border-radius: 5px; background: #fff;}
+.report-import > b {font-size: 12px; font-weight: 650;}
+.report-import .hint {font-size: 11px; margin: 7px 0;}
+.report-import .drop {min-height: 88px;}

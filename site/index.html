@@ -23,6 +23,28 @@
       <section class="card">
         <div class="step"><span>1</span><h2>Public class data</h2></div>
         <div class="auto-load"><b>Scheduled class data</b><p id="autoStatus" class="hint" aria-live="polite">Checking for the latest public collection…</p><button id="loadScheduled" class="secondary" type="button">Check for updates</button></div>
+        <div class="live-search-panel">
+          <b>Search UCF live</b>
+          <p class="hint">Search a specific public course now. This requires the separately hosted live-search service. The Monday catalog collection is separate.</p>
+          <div class="two">
+            <div><label for="liveTerm">Term code</label><input id="liveTerm" value="1890" inputmode="numeric" maxlength="4" placeholder="1890"></div>
+            <div><label for="liveSubject">Subject</label><input id="liveSubject" maxlength="4" value="COP" placeholder="COP"></div>
+          </div>
+          <div class="two">
+            <div><label for="liveCourse">Course number</label><input id="liveCourse" maxlength="5" value="3502C" placeholder="3502C"></div>
+            <div><label for="liveClass">Class number (optional)</label><input id="liveClass" maxlength="6" placeholder="10917"></div>
+          </div>
+          <label for="liveKey">Search access code</label>
+          <input id="liveKey" type="password" autocomplete="off" placeholder="Provided by the project administrator">
+          <button id="runLive" class="primary" type="button">Search public classes now</button>
+          <p id="liveStatus" class="hint" role="status" aria-live="polite">Live search needs a backend configured by the site owner.</p>
+        </div>
+        <div class="report-import">
+          <b>Or import a UCF HIP section report</b>
+          <p class="hint">Use the UCF_SR_HIGH_IMPACT_SECTION Excel export as the actual assigned designations. This report lists tagged sections only, not the full class schedule.</p>
+          <label class="drop" id="sectionReportDrop" for="sectionReportFile"><span class="upload-icon">↥</span><b id="sectionReportName">Select HIP section report</b><span>.xlsx · up to 10 MB</span><input id="sectionReportFile" type="file" accept=".xlsx"></label>
+          <p id="sectionReportStatus" class="hint" aria-live="polite"></p>
+        </div>
         <label class="drop" id="publicDrop" for="publicFiles"><span class="upload-icon">↥</span><b id="publicFileName">Import public class results</b><span>.json or .csv · multiple files allowed</span><input id="publicFiles" type="file" accept=".json,.csv,application/json,text/csv" multiple></label>
         <p class="hint">The latest completed public snapshot loads automatically when available. Otherwise, choose a <code>classes.json</code> or <code>classes.csv</code> export. Include <code>run.json</code> if available for coverage details.</p>
         <label for="termFilter">Semester to compare</label>
@@ -69,5 +91,7 @@
 <script src="jszip.min.js"></script>
 <script src="xlsx-reader.js"></script>
 <script src="matcher.js"></script>
+<script src="hip-section-report.js"></script>
+<script src="live-config.js"></script>
 <script src="app.js"></script>
 </body></html>
